@@ -10092,6 +10092,10 @@ var EzytmGateway = class {
         logger2.error(
           `[EzyTM Gateway] Timeout after ${timeoutMs / 1e3}s communicating with ${url}`
         );
+        if (activeProxyUrl) {
+          this.triggerProxyDownAlert(activeProxyUrl, endpoint, `Connection timed out after ${timeoutMs / 1e3}s`).catch(() => {
+          });
+        }
         throw AppError.badGateway(
           `EzyTM gateway connection timed out after ${timeoutMs / 1e3}s`,
           "GATEWAY_TIMEOUT"
@@ -10099,10 +10103,37 @@ var EzytmGateway = class {
       }
       logger2.error(`[EzyTM Gateway] Connection error to ${url}:`, err);
       const errMsg = err instanceof Error ? err.message : String(err);
+      if (activeProxyUrl) {
+        this.triggerProxyDownAlert(activeProxyUrl, endpoint, errMsg).catch(() => {
+        });
+      }
       throw AppError.badGateway(
         errMsg || "Failed to communicate with EzyTM gateway",
         "GATEWAY_COMMUNICATION_ERROR"
       );
+    }
+  }
+  /**
+   * Non-blocking, 15-minute throttled admin alert when Static IP Proxy is down or suspended
+   */
+  async triggerProxyDownAlert(proxyUrl, endpoint, errorMessage) {
+    const lockKey = "alert:ezytm_proxy_down_lock";
+    try {
+      const isLocked = await redis.get(lockKey);
+      if (isLocked) {
+        return;
+      }
+      await redis.set(lockKey, "1", 900);
+      const maskedProxy = proxyUrl.replace(/:[^:@]+@/, ":****@");
+      logger2.warn(`[EzyTM Gateway] Dispatching Admin Proxy Down Alert for ${maskedProxy}`);
+      await brevoMailService.sendLowBalanceAdminAlert({
+        serviceCode: "EZYTM_STATIC_PROXY",
+        serviceName: "Static IP Proxy Down / Suspended",
+        vendorError: `Proxy (${maskedProxy}) failed on ${endpoint}. Error: ${errorMessage}. Please check your proxy dashboard (suspended/expired) or update EZYTM_PROXY_URL.`,
+        rechargeUrl: "https://proxy2.webshare.io"
+      });
+    } catch (alertErr) {
+      logger2.error("[EzyTM Gateway] Failed to dispatch proxy down alert:", alertErr);
     }
   }
 };
