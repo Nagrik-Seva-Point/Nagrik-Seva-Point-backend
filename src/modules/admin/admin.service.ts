@@ -848,12 +848,13 @@ export class AdminService {
         prisma.serviceRequest.count({ where: dateFilter }),
         prisma.serviceRequest.count({ where: { status: "COMPLETED", ...dateFilter } }),
         prisma.payment.aggregate({
-          where: { status: "CAPTURED", ...dateFilter },
+          where: { status: "CAPTURED", method: "CASHFREE", ...dateFilter },
           _sum: { amount: true },
         }),
         prisma.payment.aggregate({
           where: {
             status: "CAPTURED",
+            method: "CASHFREE",
             createdAt: { gte: todayStart },
           },
           _sum: { amount: true },
