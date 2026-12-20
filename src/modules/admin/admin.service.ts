@@ -41,6 +41,23 @@ export interface OrganizationFilterQuery {
   activeFilter?: "ALL" | "FUNDED" | "TODAY" | "YESTERDAY" | "WEEK" | "DAY0";
 }
 
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+function getIstDayStart(dayOffset = 0): Date {
+  const istNow = new Date(Date.now() + IST_OFFSET_MS);
+  const utcMidnight = Date.UTC(
+    istNow.getUTCFullYear(),
+    istNow.getUTCMonth(),
+    istNow.getUTCDate() + dayOffset,
+  );
+  return new Date(utcMidnight - IST_OFFSET_MS);
+}
+
+function getIstMonthStart(): Date {
+  const istNow = new Date(Date.now() + IST_OFFSET_MS);
+  const utcMonthStart = Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), 1);
+  return new Date(utcMonthStart - IST_OFFSET_MS);
+}
+
 export class AdminService {
   /**
    * 1. List all transactions with advanced debugging filters & aggregated metrics
@@ -504,8 +521,8 @@ export class AdminService {
       const skip = (page - 1) * limit;
 
       const now = new Date();
-      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const startOfToday = getIstDayStart(0);
+      const startOfYesterday = getIstDayStart(-1);
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
       const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
 
@@ -810,10 +827,11 @@ export class AdminService {
   /**
    * 5. Master Admin KPI Overview Stats (Cached in Redis 60s TTL)
    */
-  async getOverviewStats() {
-    return await redis.remember("cache:admin:overview_stats", 120, async () => {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
+  async getOverviewStats(range: "ALL" | "MONTH" = "ALL") {
+    const safeRange = range === "MONTH" ? "MONTH" : "ALL";
+    return await redis.remember(`cache:admin:overview_stats:${safeRange}`, 120, async () => {
+      const todayStart = getIstDayStart(0);
+      const dateFilter = safeRange === "MONTH" ? { createdAt: { gte: getIstMonthStart() } } : {};
 
       const [
         totalUsers,
@@ -825,12 +843,12 @@ export class AdminService {
         recentTransactions,
         topServicesGroup,
       ] = await Promise.all([
-        prisma.user.count(),
-        prisma.organization.count(),
-        prisma.serviceRequest.count(),
-        prisma.serviceRequest.count({ where: { status: "COMPLETED" } }),
+        prisma.user.count({ where: dateFilter }),
+        prisma.organization.count({ where: dateFilter }),
+        prisma.serviceRequest.count({ where: dateFilter }),
+        prisma.serviceRequest.count({ where: { status: "COMPLETED", ...dateFilter } }),
         prisma.payment.aggregate({
-          where: { status: "CAPTURED" },
+          where: { status: "CAPTURED", ...dateFilter },
           _sum: { amount: true },
         }),
         prisma.payment.aggregate({
@@ -841,6 +859,7 @@ export class AdminService {
           _sum: { amount: true },
         }),
         prisma.payment.findMany({
+          where: dateFilter,
           take: 10,
           orderBy: { createdAt: "desc" },
           include: {
@@ -860,6 +879,7 @@ export class AdminService {
         }),
         prisma.serviceRequest.groupBy({
           by: ["serviceId"],
+          where: dateFilter,
           _count: { _all: true },
           orderBy: { _count: { serviceId: "desc" } },
           take: 5,
@@ -1624,10 +1644,10 @@ export class AdminService {
       let endDate: Date | undefined;
 
       if (timeRange === "TODAY") {
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        startDate = getIstDayStart(0);
       } else if (timeRange === "YESTERDAY") {
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-        endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        startDate = getIstDayStart(-1);
+        endDate = getIstDayStart(0);
       } else if (timeRange === "7DAYS") {
         startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
       } else if (timeRange === "30DAYS") {

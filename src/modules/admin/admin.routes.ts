@@ -41,7 +41,8 @@ adminRouter.use("*", requireAdmin());
  * GET /admin/stats/overview
  */
 adminRouter.get("/stats/overview", async (c) => {
-  const stats = await adminService.getOverviewStats();
+  const range = c.req.query("range") === "MONTH" ? "MONTH" : "ALL";
+  const stats = await adminService.getOverviewStats(range);
   c.header("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
   return c.json({ success: true, data: stats });
 });

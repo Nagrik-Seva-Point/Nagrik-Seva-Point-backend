@@ -15008,6 +15008,21 @@ paymentRoutes.get("/email-preview/failed", (c) => {
 });
 
 // src/modules/admin/admin.service.ts
+var IST_OFFSET_MS = 5.5 * 60 * 60 * 1e3;
+function getIstDayStart(dayOffset = 0) {
+  const istNow = new Date(Date.now() + IST_OFFSET_MS);
+  const utcMidnight = Date.UTC(
+    istNow.getUTCFullYear(),
+    istNow.getUTCMonth(),
+    istNow.getUTCDate() + dayOffset
+  );
+  return new Date(utcMidnight - IST_OFFSET_MS);
+}
+function getIstMonthStart() {
+  const istNow = new Date(Date.now() + IST_OFFSET_MS);
+  const utcMonthStart = Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), 1);
+  return new Date(utcMonthStart - IST_OFFSET_MS);
+}
 var AdminService = class {
   /**
    * 1. List all transactions with advanced debugging filters & aggregated metrics
@@ -15428,8 +15443,8 @@ var AdminService = class {
     return await redis.remember(cacheKey, 15, async () => {
       const skip = (page - 1) * limit;
       const now = /* @__PURE__ */ new Date();
-      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const startOfToday = getIstDayStart(0);
+      const startOfYesterday = getIstDayStart(-1);
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1e3);
       const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1e3);
       const buildActiveCondition = (startDate, endDate) => {
@@ -15712,10 +15727,11 @@ var AdminService = class {
   /**
    * 5. Master Admin KPI Overview Stats (Cached in Redis 60s TTL)
    */
-  async getOverviewStats() {
-    return await redis.remember("cache:admin:overview_stats", 120, async () => {
-      const todayStart = /* @__PURE__ */ new Date();
-      todayStart.setHours(0, 0, 0, 0);
+  async getOverviewStats(range = "ALL") {
+    const safeRange = range === "MONTH" ? "MONTH" : "ALL";
+    return await redis.remember(`cache:admin:overview_stats:${safeRange}`, 120, async () => {
+      const todayStart = getIstDayStart(0);
+      const dateFilter = safeRange === "MONTH" ? { createdAt: { gte: getIstMonthStart() } } : {};
       const [
         totalUsers,
         totalOrgs,
@@ -15726,12 +15742,12 @@ var AdminService = class {
         recentTransactions,
         topServicesGroup
       ] = await Promise.all([
-        prisma.user.count(),
-        prisma.organization.count(),
-        prisma.serviceRequest.count(),
-        prisma.serviceRequest.count({ where: { status: "COMPLETED" } }),
+        prisma.user.count({ where: dateFilter }),
+        prisma.organization.count({ where: dateFilter }),
+        prisma.serviceRequest.count({ where: dateFilter }),
+        prisma.serviceRequest.count({ where: { status: "COMPLETED", ...dateFilter } }),
         prisma.payment.aggregate({
-          where: { status: "CAPTURED" },
+          where: { status: "CAPTURED", ...dateFilter },
           _sum: { amount: true }
         }),
         prisma.payment.aggregate({
@@ -15742,6 +15758,7 @@ var AdminService = class {
           _sum: { amount: true }
         }),
         prisma.payment.findMany({
+          where: dateFilter,
           take: 10,
           orderBy: { createdAt: "desc" },
           include: {
@@ -15761,6 +15778,7 @@ var AdminService = class {
         }),
         prisma.serviceRequest.groupBy({
           by: ["serviceId"],
+          where: dateFilter,
           _count: { _all: true },
           orderBy: { _count: { serviceId: "desc" } },
           take: 5
@@ -16405,10 +16423,10 @@ var AdminService = class {
       let startDate;
       let endDate;
       if (timeRange === "TODAY") {
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        startDate = getIstDayStart(0);
       } else if (timeRange === "YESTERDAY") {
-        startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-        endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        startDate = getIstDayStart(-1);
+        endDate = getIstDayStart(0);
       } else if (timeRange === "7DAYS") {
         startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1e3);
       } else if (timeRange === "30DAYS") {
@@ -17639,7 +17657,8 @@ adminRouter.get("/public/announcement", async (c) => {
 });
 adminRouter.use("*", requireAdmin());
 adminRouter.get("/stats/overview", async (c) => {
-  const stats = await adminService.getOverviewStats();
+  const range = c.req.query("range") === "MONTH" ? "MONTH" : "ALL";
+  const stats = await adminService.getOverviewStats(range);
   c.header("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
   return c.json({ success: true, data: stats });
 });
