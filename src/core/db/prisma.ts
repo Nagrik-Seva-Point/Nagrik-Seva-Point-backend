@@ -20,14 +20,8 @@ const globalCtx = globalThis as GlobalWithPrisma;
 const poolMax = parseInt(process.env.DATABASE_POOL_MAX || "20", 10);
 
 if (!globalCtx.__prismaPool) {
-  const isLocal = /localhost|127\.0\.0\.1/.test(databaseUrl);
-  const cleanConnectionString = isLocal
-    ? databaseUrl
-    : databaseUrl.replace(/([?&])sslmode=[^&]+&?/, "$1").replace(/[?&]$/, "");
-
   globalCtx.__prismaPool = new pg.Pool({
-    connectionString: cleanConnectionString,
-    ssl: isLocal ? undefined : { rejectUnauthorized: false },
+    connectionString: databaseUrl,
     max: poolMax,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
