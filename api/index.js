@@ -10767,15 +10767,18 @@ var PanService = class {
   /**
    * 5. Decrypt details token to reveal full demographic records
    */
-  decryptPanDetailsToken(token) {
+  async decryptPanDetailsToken(token) {
     try {
       const decrypted = decryptPanToken(token);
       if (!decrypted?.pan) {
         throw new Error("Missing PAN in token");
       }
+      if (!decrypted.fullName) {
+        return await this.getPanDetails(decrypted.pan);
+      }
       return {
         pan: decrypted.pan,
-        fullName: decrypted.fullName || "Taxpayer",
+        fullName: decrypted.fullName,
         dob: decrypted.dob || "N/A",
         gender: decrypted.gender || "N/A",
         category: decrypted.category || "Individual",
@@ -14312,13 +14315,13 @@ panRoutes.post(
 panRoutes.post(
   "/details/decrypt",
   validationMiddleware(decryptPanTokenSchema),
-  (c) => {
+  async (c) => {
     const { searchToken } = c.get("validData");
     const orgId = c.get("organizationId");
     const user = c.get("user");
     const start = Date.now();
     try {
-      const result = panService.decryptPanDetailsToken(searchToken);
+      const result = await panService.decryptPanDetailsToken(searchToken);
       const maskedPan = result.pan ? `XXXXX${result.pan.slice(5)}` : "PAN_REPORT";
       logApiExecution({
         organizationId: orgId,

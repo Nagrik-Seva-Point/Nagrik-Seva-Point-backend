@@ -401,15 +401,19 @@ export class PanService {
   /**
    * 5. Decrypt details token to reveal full demographic records
    */
-  decryptPanDetailsToken(token: string): PanDetailsOutput {
+  async decryptPanDetailsToken(token: string): Promise<PanDetailsOutput> {
     try {
       const decrypted = decryptPanToken(token);
       if (!decrypted?.pan) {
         throw new Error("Missing PAN in token");
       }
+      if (!decrypted.fullName) {
+        // Deferred token: read full details (hits 24h Redis cache populated by ServiceDispatcher)
+        return await this.getPanDetails(decrypted.pan);
+      }
       return {
         pan: decrypted.pan,
-        fullName: decrypted.fullName || "Taxpayer",
+        fullName: decrypted.fullName,
         dob: decrypted.dob || "N/A",
         gender: decrypted.gender || "N/A",
         category: decrypted.category || "Individual",

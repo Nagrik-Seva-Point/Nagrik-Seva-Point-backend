@@ -224,14 +224,14 @@ panRoutes.post(
 panRoutes.post(
   "/details/decrypt",
   validationMiddleware(decryptPanTokenSchema),
-  (c) => {
+  async (c) => {
     const { searchToken } = c.get("validData") as DecryptPanTokenInput;
     const orgId = c.get("organizationId");
     const user = c.get("user");
     const start = Date.now();
 
     try {
-      const result = panService.decryptPanDetailsToken(searchToken);
+      const result = await panService.decryptPanDetailsToken(searchToken);
       const maskedPan = result.pan ? `XXXXX${result.pan.slice(5)}` : "PAN_REPORT";
       logApiExecution({
         organizationId: orgId,
