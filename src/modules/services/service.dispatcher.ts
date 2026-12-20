@@ -103,16 +103,20 @@ export class ServiceDispatcher {
 
           if (searchToken && typeof searchToken === "string" && searchToken.includes(".")) {
             const decrypted = decryptPanToken(searchToken);
-            resultData = {
-              pan: decrypted.pan,
-              fullName: decrypted.fullName || "Taxpayer",
-              dob: decrypted.dob || "N/A",
-              gender: decrypted.gender || "N/A",
-              category: decrypted.category || "Individual",
-              aadhaarLinked: decrypted.aadhaarLinked ?? true,
-              maskedAadhaar: decrypted.aadhaarMasked || "N/A",
-              status: "SUCCESS",
-            };
+            if (decrypted.fullName) {
+              resultData = {
+                pan: decrypted.pan,
+                fullName: decrypted.fullName,
+                dob: decrypted.dob || "N/A",
+                gender: decrypted.gender || "N/A",
+                category: decrypted.category || "Individual",
+                aadhaarLinked: decrypted.aadhaarLinked ?? true,
+                maskedAadhaar: decrypted.aadhaarMasked || "N/A",
+                status: "SUCCESS",
+              };
+            } else {
+              resultData = (await panService.getPanDetails(decrypted.pan)) as unknown as Record<string, unknown>;
+            }
           } else if (typeof input?.pan === "string" && input.pan) {
             resultData = (await panService.getPanDetails(input.pan)) as unknown as Record<string, unknown>;
           } else {

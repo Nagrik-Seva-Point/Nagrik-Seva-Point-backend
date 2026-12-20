@@ -10748,20 +10748,19 @@ var PanService = class {
         searchToken: searchToken2
       };
     }
-    const details = await this.getPanDetails(formattedPan);
+    const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+    if (!panRegex.test(formattedPan)) {
+      throw AppError.badRequest(
+        "Invalid PAN format. Expected 10 characters (e.g. ABCDE1234F).",
+        "INVALID_PAN_FORMAT"
+      );
+    }
     const searchToken = encryptPanToken({
-      pan: details.pan,
-      fullName: details.fullName,
-      dob: details.dob,
-      gender: details.gender,
-      category: details.category,
-      aadhaarLinked: details.aadhaarLinked,
-      aadhaarMasked: details.maskedAadhaar
+      pan: formattedPan
     });
-    const maskedName = details.fullName ? details.fullName.split(" ").map((part) => part.length > 1 ? `${part[0]}****` : part).join(" ") : "V****";
     return {
-      pan: details.pan,
-      maskedName,
+      pan: formattedPan,
+      maskedName: "Verified on Payment",
       searchToken
     };
   }
@@ -11803,16 +11802,20 @@ var ServiceDispatcher = class {
           const searchToken = tempToken || (typeof input?.searchToken === "string" ? input.searchToken : void 0);
           if (searchToken && typeof searchToken === "string" && searchToken.includes(".")) {
             const decrypted = decryptPanToken(searchToken);
-            resultData = {
-              pan: decrypted.pan,
-              fullName: decrypted.fullName || "Taxpayer",
-              dob: decrypted.dob || "N/A",
-              gender: decrypted.gender || "N/A",
-              category: decrypted.category || "Individual",
-              aadhaarLinked: decrypted.aadhaarLinked ?? true,
-              maskedAadhaar: decrypted.aadhaarMasked || "N/A",
-              status: "SUCCESS"
-            };
+            if (decrypted.fullName) {
+              resultData = {
+                pan: decrypted.pan,
+                fullName: decrypted.fullName,
+                dob: decrypted.dob || "N/A",
+                gender: decrypted.gender || "N/A",
+                category: decrypted.category || "Individual",
+                aadhaarLinked: decrypted.aadhaarLinked ?? true,
+                maskedAadhaar: decrypted.aadhaarMasked || "N/A",
+                status: "SUCCESS"
+              };
+            } else {
+              resultData = await panService.getPanDetails(decrypted.pan);
+            }
           } else if (typeof input?.pan === "string" && input.pan) {
             resultData = await panService.getPanDetails(input.pan);
           } else {

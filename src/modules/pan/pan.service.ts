@@ -377,27 +377,23 @@ export class PanService {
       };
     }
 
-    const details = await this.getPanDetails(formattedPan);
+    // Zero pre-payment vendor burn: validate PAN format and issue a deferred token.
+    // The live PlanAPI call runs ONLY after payment is confirmed in ServiceDispatcher.
+    const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+    if (!panRegex.test(formattedPan)) {
+      throw AppError.badRequest(
+        "Invalid PAN format. Expected 10 characters (e.g. ABCDE1234F).",
+        "INVALID_PAN_FORMAT",
+      );
+    }
+
     const searchToken = encryptPanToken({
-      pan: details.pan,
-      fullName: details.fullName,
-      dob: details.dob,
-      gender: details.gender,
-      category: details.category,
-      aadhaarLinked: details.aadhaarLinked,
-      aadhaarMasked: details.maskedAadhaar,
+      pan: formattedPan,
     });
 
-    const maskedName = details.fullName
-      ? details.fullName
-          .split(" ")
-          .map((part) => (part.length > 1 ? `${part[0]}****` : part))
-          .join(" ")
-      : "V****";
-
     return {
-      pan: details.pan,
-      maskedName,
+      pan: formattedPan,
+      maskedName: "Verified on Payment",
       searchToken,
     };
   }
