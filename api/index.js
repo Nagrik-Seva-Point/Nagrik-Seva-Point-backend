@@ -16478,6 +16478,10 @@ var AdminService = class {
         prisma.apiLog.findMany({
           where: {
             ...whereDate,
+            // Exclude post-payment /decrypt unlock logs so they are never double-counted as separate Abandoned lookups
+            NOT: [
+              { endpoint: { contains: "/decrypt" } }
+            ],
             serviceCode: {
               in: [
                 "PAN_FIND",
