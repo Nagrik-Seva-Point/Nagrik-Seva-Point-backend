@@ -6181,8 +6181,11 @@ if (!databaseUrl) {
 var globalCtx = globalThis;
 var poolMax = parseInt(process.env.DATABASE_POOL_MAX || "20", 10);
 if (!globalCtx.__prismaPool) {
+  const isLocal = /localhost|127\.0\.0\.1/.test(databaseUrl);
+  const cleanConnectionString = isLocal ? databaseUrl : databaseUrl.replace(/([?&])sslmode=[^&]+&?/, "$1").replace(/[?&]$/, "");
   globalCtx.__prismaPool = new pg.Pool({
-    connectionString: databaseUrl,
+    connectionString: cleanConnectionString,
+    ssl: isLocal ? void 0 : { rejectUnauthorized: false },
     max: poolMax,
     idleTimeoutMillis: 3e4,
     connectionTimeoutMillis: 1e4,
